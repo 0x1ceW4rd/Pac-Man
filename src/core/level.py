@@ -1,6 +1,8 @@
 from maze_adapter import Maze_Adapter
 from pathfinder import PathFinder
-print("LEVEL.PY IS RUNNING")
+from player import Player
+from ptypes import Position, Direction
+
 
 class Level():
     def __init__(self, width, height, seed):
@@ -11,10 +13,11 @@ class Level():
         self.maze = self.maze_adapter.maze
         self.entry = self.maze_adapter.entry
         self.exit = self.maze_adapter.exit
-
-lvl = Level(10, 10, 42)
-print(lvl.maze)
-print(lvl.entry)
-print(lvl.exit)
-bfs = PathFinder(lvl.maze)
-print(bfs.bfs(lvl.entry, lvl.exit))
+        self.player = Player(Position(*self.entry), self.maze)
+        self.collectibles = Collectibles()
+        self.collectibles.generate(
+            self.maze,
+            self.entry,
+            self.exit,
+            seed=self.seed
+        )
