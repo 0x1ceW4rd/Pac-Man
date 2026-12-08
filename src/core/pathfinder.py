@@ -47,29 +47,29 @@ class PathFinder:
         path.reverse()
         return path
     def reachable_cells(self, start):
-    if not self.maze.cell_checker(start):
-        return None
+        if not self.maze.cell_checker(start):
+            return None
 
-    visited = {start}
-    queue = deque([start])
+        visited = {start}
+        queue = deque([start])
 
-    while queue:
-        current = queue.popleft()
-        x, y = current
+        while queue:
+            current = queue.popleft()
+            x, y = current
 
-        neighbors = [
-            (x + 1, y),
-            (x - 1, y),
-            (x, y + 1),
-            (x, y - 1)
-        ]
+            neighbors = [
+                (x + 1, y),
+                (x - 1, y),
+                (x, y + 1),
+                (x, y - 1)
+            ]
 
-        for neighbor in neighbors:
-            if (
-                neighbor not in visited
-                and self.maze.mv_checker(current, neighbor)
-            ):
-                visited.add(neighbor)
-                queue.append(neighbor)
+            for neighbor in neighbors:
+                if (
+                    neighbor not in visited
+                    and self.maze.mv_checker(current, neighbor)
+                ):
+                    visited.add(neighbor)
+                    queue.append(neighbor)
 
-    return visited
+        return visited

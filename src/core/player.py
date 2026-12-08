@@ -19,7 +19,7 @@ class Player:
             self.direction = direction
             return True
         return False
-
+    
     def _get_destination(self, direction):
         displacements = {
             Direction.RIGHT: (1, 0),

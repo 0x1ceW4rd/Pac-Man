@@ -11,7 +11,10 @@ class Direction(Enum):
     RIGHT = "right"
     NONE = "none"
 
-
+class GhostState(Enum):
+    NORMAL ="normal"
+    VULNERABLE = "vulnerable"
+    EATEN = "eaten"
 class GameState(Enum):
     """Represent the global state of the game."""
 
