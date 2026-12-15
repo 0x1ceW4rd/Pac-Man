@@ -2,7 +2,8 @@ from ptypes import Position, Direction
 
 class Player:
     def __init__(self, position, maze):
-        self.position  = position
+        self.start_position = position
+        self.position = position
         self.maze = maze
         self.direction = Direction.NONE
 
@@ -19,6 +20,9 @@ class Player:
             self.direction = direction
             return True
         return False
+    def reset(self):
+        self.position = self.start_position
+        self.direction = Direction.NONE
     
     def _get_destination(self, direction):
         displacements = {

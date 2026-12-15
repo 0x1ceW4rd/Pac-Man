@@ -29,7 +29,6 @@ class CollectibleType(Enum):
     PELLET = "pellet"
     POWER_PELLET = "power_pellet"
 
-
 @dataclass(frozen=True)
 class Position:
     """Represent a position inside the maze."""
