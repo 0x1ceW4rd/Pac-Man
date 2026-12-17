@@ -1,7 +1,7 @@
 from maze_adapter import Maze_Adapter
 from pathfinder import PathFinder
 from player import Player
-from ptypes import Position, GameState,GhostState,CollectibleType,Direction
+from ptypes import Position, GameState,GhostState,CollectibleType,Direction,GhostType
 from collectibles import Collectibles
 from ghost import Ghost
 from level import Level
@@ -20,6 +20,8 @@ class Engin():
         self.last_ghost_move = time.monotonic()
         self.level = Level(width, height, seed)
         self.score = Score()
+        self.transition_started_at = None
+        self.transition_duration = 2
         self.lives = 3
         self.state = GameState.MENU
         self.ghosts_eaten_this_power = 0
@@ -29,6 +31,13 @@ class Engin():
         
 
     def update(self):
+        if self.state == GameState.LEVEL_TRANSITION:
+            elapsed = time.monotonic() - self.transition_started_at
+
+            if elapsed >= self.transition_duration:
+                self.start_next_level()
+
+            return
         if self.state != GameState.PLAYING:
             return
 
@@ -37,8 +46,10 @@ class Engin():
         now = time.monotonic()
 
         if now - self.last_ghost_move >= self.ghost_move_interval:
+            power_active = self.power_started_at is not None
+            chaser_position = self.level.get_ghost_position(GhostType.CHASER)
             for ghost in self.level.ghosts:
-                ghost.update(self.level.player.position)
+                ghost.update(self.level.player.position,self.level.player.direction, power_active,chaser_position)
             self.last_ghost_move = now
             if self.check_collisions():
                 return
@@ -46,6 +57,19 @@ class Engin():
 
         if self.level.collectibles.remaining() == 0:
             self.complete_level()
+
+    def start_next_level(self):
+        self.level_number += 1
+
+        new_seed = random.randint(0, 2**32 - 1)
+        self.level = Level(self.width, self.height, new_seed)
+
+        self.ghosts_eaten_this_power = 0
+        self.power_started_at = None
+        self.last_ghost_move = time.monotonic()
+
+        self.transition_started_at = None
+        self.state = GameState.PLAYING
     def update_power_mode(self):
         if self.power_started_at is None:
                     return
@@ -67,14 +91,8 @@ class Engin():
                 ghost.set_state(GhostState.VULNERABLE)
 
     def complete_level(self):
-        self.level_number += 1
-
-        new_seed = random.randint(0, 2**32 - 1)
-        self.level = Level(self.width, self.height, new_seed)
-
-        self.ghosts_eaten_this_power = 0
-        self.power_started_at = None
-        self.last_ghost_move = time.monotonic()
+        self.state = GameState.LEVEL_TRANSITION
+        self.transition_started_at = time.monotonic()
 
     def pause_game(self):
         if self.state != GameState.PLAYING:
@@ -99,10 +117,30 @@ class Engin():
         self.paused_at = None
         return True
     def start_game(self):
-        if self.state == GameState.MENU:
-            self.state = GameState.PLAYING
+        if self.state != GameState.MENU:
+            return False
 
-
+        self.last_ghost_move = time.monotonic()
+        self.state = GameState.PLAYING
+        return True
+    def get_level_data(self):
+        return {
+            "maze": {
+                "width": self.level.maze.width,
+                "height": self.level.maze.height,
+                "cells": [
+                    [int(cell) for cell in row]
+                    for row in self.level.maze.cells
+                ],
+                "wall_bits": {
+                    "UP": 1,
+                    "RIGHT": 2,
+                    "DOWN": 4,
+                    "LEFT": 8
+                }
+            },
+            "transition_duration": self.transition_duration
+        }
     def get_snapshot(self):
         snap = {
             "state": self.state.name,
@@ -120,9 +158,11 @@ class Engin():
                 {
                     "x": ghost.position.x,
                     "y": ghost.position.y,
-                    "state": ghost.state.name
+                    "state": ghost.state.name,
+                    "ghost_type": ghost.ghost_type.name
                 }
                 for ghost in self.level.ghosts
+                
             ],
 
             "collectibles": [
@@ -134,20 +174,7 @@ class Engin():
                 for position, collectible_type
                 in self.level.collectibles.items.items()
             ],
-            "maze": {
-                        "width": self.level.maze.width,
-                        "height": self.level.maze.height,
-                        "cells": [
-                            [int(cell) for cell in row]
-                            for row in self.level.maze.cells
-                        ],
-                        "wall_bits": {
-                            "UP": 1,
-                            "RIGHT": 2,
-                            "DOWN": 4,
-                            "LEFT": 8
-                        }
-                    },
+            
         }
 
         return snap
@@ -160,6 +187,7 @@ class Engin():
         self.power_started_at = None
         self.paused_at = None
         self.last_ghost_move = time.monotonic()
+        self.transition_started_at = None
         self.level_number = 1
 
         self.level = Level(
@@ -186,12 +214,18 @@ class Engin():
                 elif ghost.state == GhostState.VULNERABLE:
                     self.eat_ghost(ghost)
         return False
+
+    def game_over(self):
+        self.state = GameState.GAME_OVER
+        self.power_started_at = None
+        self.paused_at = None
+        self.transition_started_at = None
         
     def handle_player_death(self):
         
         self.lives -= 1
         if self.lives <= 0:
-            self.state = GameState.GAME_OVER
+            self.game_over()
             return
         self.level.player.reset()
         self.power_started_at = None
@@ -214,8 +248,12 @@ class Engin():
     def eat_ghost(self, ghost):
         if ghost.state == GhostState.VULNERABLE:
             ghost.set_state(GhostState.EATEN)
-            if self.ghosts_eaten_this_power >= len(self.ghosts_score_value):
-                return
-            self.score.add_points(self.ghosts_score_value[self.ghosts_eaten_this_power])
-            self.ghosts_eaten_this_power +=1
+
+            score_index = min(
+                self.ghosts_eaten_this_power,
+                len(self.ghosts_score_value) - 1
+            )
+
+            self.score.add_points(self.ghosts_score_value[score_index])
+            self.ghosts_eaten_this_power += 1
 

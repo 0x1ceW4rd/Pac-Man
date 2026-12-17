@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from enum import Enum
+from enum import Enum, auto
 
 
 class Direction(Enum):
@@ -15,6 +15,11 @@ class GhostState(Enum):
     NORMAL ="normal"
     VULNERABLE = "vulnerable"
     EATEN = "eaten"
+class GhostType(Enum):
+    CHASER = "chaser"
+    AMBUSHER = "ambusher"
+    FLANKER = "flanker"
+    PATROLLER = "patroller"
 class GameState(Enum):
     """Represent the global state of the game."""
 
@@ -23,6 +28,7 @@ class GameState(Enum):
     PAUSED = "paused"
     GAME_OVER = "game_over"
     VICTORY = "victory"
+    LEVEL_TRANSITION = auto()
 
 
 class CollectibleType(Enum):

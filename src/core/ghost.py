@@ -1,4 +1,4 @@
-from ptypes import GhostState, Direction, Position
+from ptypes import GhostState, Direction, Position, GhostType
 import random
 from pathfinder import PathFinder
 from maze import Maze
@@ -7,12 +7,17 @@ class Ghost:
                             Direction.UP : Direction.DOWN, Direction.LEFT : Direction.RIGHT, 
                             Direction.RIGHT :  Direction.LEFT, Direction.DOWN : Direction.UP
                         }
-    def __init__(self, position, maze):
+    def __init__(self, position, maze,ghost_type, patrol_points=None):
         self.position = position
         self.start_position = self.position
         self.maze = maze
         self.direction = Direction.NONE
         self.state = GhostState.NORMAL
+        self.ghost_type = ghost_type
+        self.current_waypoint = 0
+        self.patrol_points = patrol_points if patrol_points is not None else []
+        if not isinstance(ghost_type, GhostType):
+            raise TypeError("ghost_type must be a GhostType")
 
     def move(self, direction):
         if not isinstance(direction, Direction):
@@ -67,18 +72,40 @@ class Ghost:
         self.position = self.start_position
         self.direction = Direction.NONE
         self.state = GhostState.NORMAL
+        self.current_waypoint = 0
     
     
-    def update(self, player_position):
+    def update(self, player_position, player_direction, power_active, chaser_position):
         if self.state == GhostState.NORMAL:
-            return self.move(self.chase_direction(player_position))
+            if self.ghost_type == GhostType.CHASER:
+                return self.move(self.chase_direction(player_position))
+            elif self.ghost_type == GhostType.AMBUSHER:
+
+                target = self.ambush_target(player_position, player_direction)
+                direction = self.direction_to_target(target)
+                if direction == Direction.NONE:
+                    direction = self.chase_direction(player_position)
+                return self.move(direction)
+            elif self.ghost_type == GhostType.FLANKER:
+                target = self.flanker_target(player_position, chaser_position)
+                direction = self.direction_to_target(target)
+                if direction == Direction.NONE:
+                    direction = self.chase_direction(player_position)
+                return self.move(direction)
+            elif self.ghost_type == GhostType.PATROLLER:
+                if self.is_player_near(player_position):
+                    return self.move(self.chase_direction(player_position))
+                return self.move(self.patrol_direction())
 
         elif self.state == GhostState.VULNERABLE:
             return self.move(self.run_from_pac(player_position))
 
         elif self.state == GhostState.EATEN:
             if self.position == self.start_position:
-                self.state = GhostState.NORMAL
+                if power_active:
+                    self.state = GhostState.VULNERABLE
+                else:
+                    self.state = GhostState.NORMAL
             else:
                 return self.move(self.return_home())
     
@@ -137,3 +164,56 @@ class Ghost:
             distance =  abs(des.x - px) + abs(des.y - py)
             how_far.append(distance)
         return directions[how_far.index(max(how_far))]
+    def flanker_target(self, player_position, chaser_position):
+        x,y = player_position.x, player_position.y
+        cx, cy = chaser_position.x, chaser_position.y
+        rx = x * 2 -cx
+        ry = y*2 -cy
+        return Position(rx, ry)
+
+
+    def ambush_target(self, player_position, player_direction):
+        x, y = player_position.x, player_position.y
+
+        if player_direction == Direction.UP:
+            return Position(x, y - 4)
+
+        elif player_direction == Direction.DOWN:
+            return Position(x, y + 4)
+
+        elif player_direction == Direction.LEFT:
+            return Position(x - 4, y)
+
+        elif player_direction == Direction.RIGHT:
+            return Position(x + 4, y)
+
+        return Position(x, y)
+
+    def direction_to_target(self, target_position):
+        current = (self.position.x, self.position.y)
+        target = (target_position.x, target_position.y)
+
+        pf = PathFinder(self.maze)
+        path = pf.bfs(current, target)
+        if not path:
+            return Direction.NONE
+        return self._get_direction_to(path)
+
+    def patrol_direction(self):
+        target = self.patrol_points[self.current_waypoint]
+        if self.position == target:
+            self.current_waypoint = (self.current_waypoint + 1) % len(self.patrol_points)
+            target = self.patrol_points[self.current_waypoint]
+
+        return self.direction_to_target(target)
+    def is_player_near(self, player_position):
+        current = (self.position.x, self.position.y)
+        target = (player_position.x, player_position.y)
+        pf = PathFinder(self.maze)
+        path = pf.bfs(current, target)
+        if not path:
+            return False
+
+        if len(path) - 1 <= 5:
+            return True
+        return False

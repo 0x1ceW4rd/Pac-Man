@@ -19,32 +19,51 @@ class Collectibles:
 
     def remaining(self):
         return len(self.items)
-    def generate(self, maze, entry, exit, power_pellet_count=4, seed=None):
+    def generate(self, maze, entry, exit, power_pellet_count=4, seed=None, blocked_positions=None):
         
         pathfinder = PathFinder(maze)
         all_reachable_cells = pathfinder.reachable_cells(entry)
-        if all_reachable_cells is None:
-            raise ValueError("Invalid entry position")
 
-        
+        if not all_reachable_cells:
+            raise ValueError("No reachable cells found")
+
         if type(power_pellet_count) is not int or power_pellet_count < 0:
             raise ValueError("Invalid power pellet count")
-        self.items.clear()
+
         entry = Position(*entry)
         exit = Position(*exit)
-        rng = random.Random(seed)
+
+        blocked_cells = {
+            (entry.x, entry.y),
+            (exit.x, exit.y)
+        }
+
+        if blocked_positions:
+            for position in blocked_positions:
+                blocked_cells.add((position.x, position.y))
 
         eligible_cells = [
             Position(*cell)
             for cell in all_reachable_cells
-            if cell != (entry.x, entry.y) and cell != (exit.x, exit.y)
+            if cell not in blocked_cells
         ]
+
         if power_pellet_count > len(eligible_cells):
             raise ValueError("Not enough eligible cells")
-        power_positions = rng.sample(eligible_cells, power_pellet_count)
-        for pp in power_positions:
-            self.add(pp, CollectibleType.POWER_PELLET)
-        for np in eligible_cells:
-            if np not in self.items:
-                self.add(np, CollectibleType.PELLET)
+
+        self.items.clear()
+        rng = random.Random(seed)
+
+        power_positions = rng.sample(
+            eligible_cells,
+            power_pellet_count
+        )
+
+        for position in power_positions:
+            self.add(position, CollectibleType.POWER_PELLET)
+
+        for position in eligible_cells:
+            if position not in self.items:
+                self.add(position, CollectibleType.PELLET)
+
         return len(self.items)
